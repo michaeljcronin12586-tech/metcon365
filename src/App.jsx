@@ -1,406 +1,510 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef } from "react";
 
-// ─── METCON DATABASE ──────────────────────────────────────────────────────────
-// 365 days of workouts, cycling through categories
-// Categories: EMOM, AMRAP, Intervals, For Time, Tabata, Ladder, Circuit
-// Equipment: Rower, Bike, KB, Battle Ropes, Sled, BW combinations
+// ═══════════════════════════════════════════════════════════════════════════════
+// TACTICAL CONDITIONING — Pyramid Progression
+// Military / Firefighting / Tactical work capacity
+// Sprints · Stairs · Sandbags · Kettlebells · Weight Vest · Sleds · Rucks · Carries
+// NO Olympic lifts · NO barbell squats
+//
+// PYRAMID STRUCTURE: 6 tiers. You start at the base (accessible, completable) and
+// climb. Each tier introduces harder movements, heavier loads, longer efforts.
+// Complete a set number of sessions in a tier to unlock the next.
+// ═══════════════════════════════════════════════════════════════════════════════
 
-const METCONS = [
-  // ── EMOM ──────────────────────────────────────────────────────────────────
-  { id:1,  name:"Rower Death",          type:"EMOM",     duration:12, equipment:["Rower"],
-    description:"Every minute on the minute for 12 minutes",
-    rounds: 12,
-    work: [{ move:"Row", detail:"250m sprint", rest:"Remainder of minute" }],
-    rx:"Target: complete each 250m in 55-60 sec. Leaves 0-5 sec rest. Brutal." },
-
-  { id:2,  name:"KB Complex EMOM",      type:"EMOM",     duration:16, equipment:["Kettlebell"],
-    description:"E2MOM (every 2 min) × 8 rounds",
-    rounds: 8,
-    work: [
-      { move:"KB Swing", detail:"15 reps" },
-      { move:"KB Goblet Squat", detail:"10 reps" },
-      { move:"KB Clean + Press", detail:"5 each side" },
-    ],
-    rx:"Rest is whatever's left of 2 min. Go heavy on swings — RPE 8." },
-
-  { id:3,  name:"Bike + Battle Rope EMOM", type:"EMOM",  duration:15, equipment:["Bike","Battle Ropes"],
-    description:"Alternating EMOM × 15 min",
-    rounds: 15,
-    work: [
-      { move:"Odd minutes", detail:"Bike — max cals" },
-      { move:"Even minutes", detail:"Battle ropes — 30 sec alternating waves + 30 sec rest" },
-    ],
-    rx:"Bike target: 18+ cals/min. Ropes: max intensity first 30 sec." },
-
-  { id:4,  name:"Sled Push EMOM",       type:"EMOM",     duration:10, equipment:["Sled"],
-    description:"Every 90 sec × 7 rounds",
-    rounds: 7,
-    work: [{ move:"Sled Push", detail:"40 yards sprint, moderate load" }],
-    rx:"Load: bodyweight on sled. Rest is remaining 90 sec. Pace hard." },
-
-  { id:5,  name:"Pull Push EMOM",       type:"EMOM",     duration:12, equipment:["Rower","Battle Ropes"],
-    description:"E2MOM × 6 rounds",
-    rounds: 6,
-    work: [
-      { move:"Row", detail:"20 hard strokes (max power)" },
-      { move:"Battle Rope Slams", detail:"20 reps" },
-    ],
-    rx:"Both movements inside 2 min. Rest what remains. Score: total strokes." },
-
-  { id:6,  name:"KB Snatch EMOM",       type:"EMOM",     duration:14, equipment:["Kettlebell"],
-    description:"Every minute × 14 — alternating sides",
-    rounds: 14,
-    work: [{ move:"KB Snatch", detail:"10 reps each arm (alternating minutes)" }],
-    rx:"Use 35-53 lbs. Smooth hip drive — don't muscle it. Rest remainder." },
-
-  { id:7,  name:"Bike Surge EMOM",      type:"EMOM",     duration:20, equipment:["Bike"],
-    description:"20 min — odd/even split",
-    rounds: 20,
-    work: [
-      { move:"Odd minutes", detail:"30 sec max sprint + 30 sec easy" },
-      { move:"Even minutes", detail:"60 sec moderate pace (Zone 2)" },
-    ],
-    rx:"Sprint: 100+ RPM. Moderate: 70-80 RPM. Aerobic base builder." },
-
-  // ── AMRAP ─────────────────────────────────────────────────────────────────
-  { id:8,  name:"The Furnace",          type:"AMRAP",    duration:15, equipment:["Kettlebell","Rower"],
-    description:"As many rounds as possible in 15 min",
-    rounds: null,
-    work: [
-      { move:"Row", detail:"200m" },
-      { move:"KB Swing", detail:"15 reps (53 lbs)" },
-      { move:"KB Goblet Squat", detail:"10 reps" },
-    ],
-    rx:"Score: total rounds + reps. Target: 6+ rounds. Rest only when needed." },
-
-  { id:9,  name:"Rope & Breathe",       type:"AMRAP",    duration:12, equipment:["Battle Ropes","Bike"],
-    description:"AMRAP 12 min",
-    rounds: null,
-    work: [
-      { move:"Battle Rope Alt Waves", detail:"30 sec" },
-      { move:"Bike", detail:"20 cals" },
-      { move:"Battle Rope Slams", detail:"10 reps" },
-    ],
-    rx:"Target: 5+ rounds. No stopping on ropes — drop intensity before stopping." },
-
-  { id:10, name:"Sled + KB",            type:"AMRAP",    duration:16, equipment:["Sled","Kettlebell"],
-    description:"AMRAP 16 min",
-    rounds: null,
-    work: [
-      { move:"Sled Push", detail:"20 yards" },
-      { move:"Sled Pull (rope)", detail:"20 yards back" },
-      { move:"KB Swing", detail:"12 reps" },
-      { move:"KB Clean + Press", detail:"8 reps each side" },
-    ],
-    rx:"Target: 4+ rounds. Load sled at 50% BW. Score: rounds completed." },
-
-  { id:11, name:"Blistering 10",        type:"AMRAP",    duration:10, equipment:["Kettlebell"],
-    description:"AMRAP 10 min — pure KB",
-    rounds: null,
-    work: [
-      { move:"KB Swing", detail:"20 reps" },
-      { move:"KB Goblet Squat", detail:"15 reps" },
-      { move:"KB Push Press", detail:"10 each side" },
-      { move:"KB Row", detail:"10 each side" },
-    ],
-    rx:"Go unbroken as long as possible. Score: rounds + reps." },
-
-  { id:12, name:"Rower AMRAP",          type:"AMRAP",    duration:20, equipment:["Rower"],
-    description:"AMRAP 20 min — row-based aerobic monster",
-    rounds: null,
-    work: [
-      { move:"Row", detail:"500m @ 80% effort" },
-      { move:"Rest", detail:"90 seconds" },
-    ],
-    rx:"Track splits. Target: sub-1:55/500m pace. Score: total meters." },
-
-  { id:13, name:"Triple Threat",        type:"AMRAP",    duration:18, equipment:["Rower","KB","Battle Ropes"],
-    description:"AMRAP 18 min — all three",
-    rounds: null,
-    work: [
-      { move:"Row", detail:"250m" },
-      { move:"KB Swing", detail:"15 reps" },
-      { move:"Battle Rope Waves", detail:"30 sec" },
-    ],
-    rx:"Brutal transition workout. 6+ rounds = elite. No resting between movements." },
-
-  // ── INTERVALS ─────────────────────────────────────────────────────────────
-  { id:14, name:"30/30 Bike",           type:"Intervals", duration:16, equipment:["Bike"],
-    description:"30 sec max / 30 sec easy × 16 rounds",
-    rounds: 16,
-    work: [
-      { move:"Sprint", detail:"30 sec — absolute max effort" },
-      { move:"Easy", detail:"30 sec — near stop, recover" },
-    ],
-    rx:"Sprint: 110+ RPM or max resistance. Easy: 50 RPM spin. Pure anaerobic." },
-
-  { id:15, name:"Row Intervals",        type:"Intervals", duration:15, equipment:["Rower"],
-    description:"500m hard / 2 min rest × 5 rounds",
-    rounds: 5,
-    work: [
-      { move:"Row Hard", detail:"500m — target sub-1:50 pace" },
-      { move:"Rest", detail:"2 min — off rower, walk" },
-    ],
-    rx:"Each interval should feel like a sprint. Splits should stay consistent." },
-
-  { id:16, name:"Sled Sprint Intervals", type:"Intervals", duration:14, equipment:["Sled"],
-    description:"40 yard push / walk back × 8 rounds",
-    rounds: 8,
-    work: [
-      { move:"Sled Sprint Push", detail:"40 yards — heavy load (BW on sled)" },
-      { move:"Walk back", detail:"40 yards — full recovery" },
-    ],
-    rx:"Sprint should be RPE 9-10. Load heavy enough that you can't fully sprint — fight it." },
-
-  { id:17, name:"Battle Rope Tabata",   type:"Tabata",   duration:12, equipment:["Battle Ropes"],
-    description:"8 rounds Tabata × 3 exercises",
-    rounds: 24,
-    work: [
-      { move:"Exercise 1", detail:"Alternating waves — 20 sec on / 10 sec off × 8" },
-      { move:"Exercise 2", detail:"Slams — 20 sec on / 10 sec off × 8" },
-      { move:"Exercise 3", detail:"Lateral waves — 20 sec on / 10 sec off × 8" },
-    ],
-    rx:"Max intensity every 20 sec. Score: total reps each exercise." },
-
-  { id:18, name:"KB Tabata",            type:"Tabata",   duration:12, equipment:["Kettlebell"],
-    description:"4 exercises × 8 rounds each (20/10)",
-    rounds: 32,
-    work: [
-      { move:"KB Swing", detail:"20 sec max reps / 10 sec rest × 8" },
-      { move:"KB Goblet Squat", detail:"20 sec max reps / 10 sec rest × 8" },
-      { move:"KB Push Press (L)", detail:"20 sec / 10 sec × 8" },
-      { move:"KB Push Press (R)", detail:"20 sec / 10 sec × 8" },
-    ],
-    rx:"4 min per exercise. No rest between exercises — only the 10 sec built in." },
-
-  { id:19, name:"Mixed Modal Intervals", type:"Intervals", duration:20, equipment:["Rower","Bike","KB"],
-    description:"4 min on / 1 min rest × 4 rounds (rotate equipment)",
-    rounds: 4,
-    work: [
-      { move:"Round 1", detail:"Rower — max cals in 4 min" },
-      { move:"Round 2", detail:"Bike — max cals in 4 min" },
-      { move:"Round 3", detail:"KB Complex — swings + cleans in 4 min" },
-      { move:"Round 4", detail:"Choice — go hardest on your weakest modality" },
-    ],
-    rx:"1 min full rest between rounds. Score: cals each modality." },
-
-  { id:20, name:"5-Minute Hell",        type:"Intervals", duration:15, equipment:["Rower","Battle Ropes"],
-    description:"5 min max effort / 2 min rest × 3 rounds",
-    rounds: 3,
-    work: [
-      { move:"Round 1", detail:"Row — max meters in 5 min" },
-      { move:"Round 2", detail:"Battle Ropes — max continuous work in 5 min" },
-      { move:"Round 3", detail:"Alternate rower 30s / ropes 30s — 5 min" },
-    ],
-    rx:"RPE 9 each round. 2 min rest is mandatory — use it all." },
-
-  // ── FOR TIME ───────────────────────────────────────────────────────────────
-  { id:21, name:"1000m Row For Time",   type:"For Time",  duration:10, equipment:["Rower"],
-    description:"1000m row — fastest possible time",
-    rounds: 1,
-    work: [{ move:"Row", detail:"1000m — all out, record time" }],
-    rx:"Target: sub-3:40. Pacing: go out at race pace, hold it. Don't die early." },
-
-  { id:22, name:"KB Death March",       type:"For Time",  duration:15, equipment:["Kettlebell"],
-    description:"Complete for time",
-    rounds: 1,
-    work: [
-      { move:"KB Swing", detail:"50 reps" },
-      { move:"KB Goblet Squat", detail:"40 reps" },
-      { move:"KB Clean + Press", detail:"30 reps (15 each)" },
-      { move:"KB Row", detail:"20 reps each side" },
-      { move:"KB Swing", detail:"10 reps — finish strong" },
-    ],
-    rx:"Target: sub-12 min. Go unbroken on first swing set if possible." },
-
-  { id:23, name:"500m Repeats",         type:"For Time",  duration:18, equipment:["Rower"],
-    description:"5 × 500m — record each split",
-    rounds: 5,
-    work: [{ move:"Row 500m", detail:"Max effort — rest 90 sec between" }],
-    rx:"All splits within 5 sec of each other = consistent pacing. Score: total time." },
-
-  { id:24, name:"Sled Chipper",         type:"For Time",  duration:16, equipment:["Sled","Kettlebell"],
-    description:"Complete for time",
-    rounds: 1,
-    work: [
-      { move:"Sled Push", detail:"4 × 40 yards (no rest)" },
-      { move:"KB Swing", detail:"40 reps" },
-      { move:"Sled Pull", detail:"4 × 40 yards" },
-      { move:"KB Goblet Squat", detail:"30 reps" },
-    ],
-    rx:"Target: sub-14 min. Chip through it — don't stop on KB movements." },
-
-  { id:25, name:"Bike + KB Chipper",    type:"For Time",  duration:20, equipment:["Bike","Kettlebell"],
-    description:"Complete for time",
-    rounds: 1,
-    work: [
-      { move:"Bike", detail:"50 cals" },
-      { move:"KB Swing", detail:"50 reps" },
-      { move:"Bike", detail:"40 cals" },
-      { move:"KB Clean + Press", detail:"20 each side" },
-      { move:"Bike", detail:"30 cals" },
-      { move:"KB Goblet Squat", detail:"30 reps" },
-    ],
-    rx:"Target: sub-18 min. Bike pace: 1000+ watts on sprints." },
-
-  // ── LADDER ─────────────────────────────────────────────────────────────────
-  { id:26, name:"KB Swing Ladder",      type:"Ladder",   duration:12, equipment:["Kettlebell"],
-    description:"Ascending/descending ladder",
-    rounds: null,
-    work: [{ move:"KB Swing", detail:"5-10-15-20-15-10-5 reps, 30 sec rest between rungs" }],
-    rx:"Heavy KB. Rest exactly 30 sec between sets. Total: 80 reps." },
-
-  { id:27, name:"Row / Rope Ladder",    type:"Ladder",   duration:15, equipment:["Rower","Battle Ropes"],
-    description:"Calorie ladder on bike/rower + ropes",
-    rounds: null,
-    work: [
-      { move:"Row", detail:"5 cals → ropes 10 sec → 10 cals → ropes 20 sec → 15 cals → ropes 30 sec → back down" },
-    ],
-    rx:"No rest between transitions. Score: time to complete full ladder." },
-
-  { id:28, name:"Sled Load Ladder",     type:"Ladder",   duration:16, equipment:["Sled"],
-    description:"Add weight each round, same distance",
-    rounds: 6,
-    work: [
-      { move:"Round 1-2", detail:"40 yards @ 50% BW — sprint" },
-      { move:"Round 3-4", detail:"40 yards @ 75% BW — push" },
-      { move:"Round 5-6", detail:"40 yards @ 100% BW — grind" },
-    ],
-    rx:"90 sec rest between pushes. Each round should feel harder. Score: time per round." },
-
-  // ── CIRCUIT ────────────────────────────────────────────────────────────────
-  { id:29, name:"Full Gym Circuit",     type:"Circuit",  duration:18, equipment:["Rower","KB","Battle Ropes","Sled"],
-    description:"4 stations × 45 sec work / 15 sec transition × 4 rounds",
-    rounds: 4,
-    work: [
-      { move:"Station 1", detail:"Row — max cals (45 sec)" },
-      { move:"Station 2", detail:"KB Swing — max reps (45 sec)" },
-      { move:"Station 3", detail:"Battle Ropes — alternating waves (45 sec)" },
-      { move:"Station 4", detail:"Sled Push — 20 yards and back (45 sec)" },
-    ],
-    rx:"15 sec to transition. 2 min rest between rounds. Score: total cals + reps." },
-
-  { id:30, name:"Push/Pull/Hinge",      type:"Circuit",  duration:15, equipment:["Rower","KB","Battle Ropes"],
-    description:"3 rounds of push/pull/hinge circuit",
-    rounds: 3,
-    work: [
-      { move:"Battle Rope Slams (Push)", detail:"20 reps" },
-      { move:"Row (Pull)", detail:"250m hard" },
-      { move:"KB Swing (Hinge)", detail:"20 reps" },
-    ],
-    rx:"No rest within a round. 90 sec rest between rounds. Total: 9 sets." },
-
-  { id:31, name:"Metabolic Finisher",   type:"Circuit",  duration:10, equipment:["Bike","KB"],
-    description:"10 min — go until you can't",
-    rounds: null,
-    work: [
-      { move:"Bike", detail:"10 cals sprint" },
-      { move:"KB Swing", detail:"10 reps" },
-      { move:"KB Goblet Squat", detail:"10 reps" },
-      { move:"Bike", detail:"10 cals sprint" },
-    ],
-    rx:"This is a finisher — use after lifting. Target: 4+ rounds in 10 min." },
-
-  { id:32, name:"Zone 2 + Strength",    type:"Circuit",  duration:20, equipment:["Bike","KB"],
-    description:"Aerobic base — 20 min steady state with KB breaks",
-    rounds: 4,
-    work: [
-      { move:"Bike Zone 2", detail:"4 min @ 65-70% max HR (can hold conversation)" },
-      { move:"KB Carry", detail:"1 min farmer carry — heavy, both hands" },
-    ],
-    rx:"Keep HR 130-145 throughout. This builds the aerobic base that fuels everything else." },
-
-  { id:33, name:"Deck of Cards",        type:"Circuit",  duration:15, equipment:["KB","Battle Ropes"],
-    description:"Random order — keep moving for 15 min",
-    rounds: null,
-    work: [
-      { move:"Hearts", detail:"KB Swings (suit value = reps)" },
-      { move:"Diamonds", detail:"Battle Rope Waves (value × 2 sec)" },
-      { move:"Clubs", detail:"KB Goblet Squats (value = reps)" },
-      { move:"Spades", detail:"KB Push Press (value = reps each side)" },
-    ],
-    rx:"Use a deck of cards, flip one per round. Face cards = 10. Aces = 11." },
-
-  { id:34, name:"Death by Cals",        type:"EMOM",     duration:15, equipment:["Bike"],
-    description:"Death by calories — minute 1: 3 cals, add 1 each minute",
-    rounds: 15,
-    work: [{ move:"Bike", detail:"Min 1: 3 cals | Min 2: 4 cals | Continue until you can't complete in time" }],
-    rx:"When you fail to hit the target, do max cals for remaining minutes. Record which minute you failed." },
-
-  { id:35, name:"Turkish Get-Up EMOM",  type:"EMOM",     duration:10, equipment:["Kettlebell"],
-    description:"EMOM × 10 — one TGU per minute each side",
-    rounds: 10,
-    work: [
-      { move:"Odd minutes", detail:"Turkish Get-Up — Left side (1 rep, controlled)" },
-      { move:"Even minutes", detail:"Turkish Get-Up — Right side (1 rep, controlled)" },
-    ],
-    rx:"Heavy as possible with perfect form. This is skill + conditioning. 35-53 lbs target." },
-
-  { id:36, name:"Rowing Pyramid",       type:"For Time",  duration:18, equipment:["Rower"],
-    description:"Row pyramid — ascending then descending",
-    rounds: 1,
-    work: [{ move:"Row", detail:"100m-200m-300m-400m-300m-200m-100m (60 sec rest between)" }],
-    rx:"Each piece at race pace. Total ~1600m. Record each split. Rest exactly 60 sec." },
+const TIERS = [
+  {
+    id: 1, name: "BASE CAMP", codename: "Recruit",
+    color: "#4ADE80", accent: "#22C55E",
+    desc: "Build the engine. Bodyweight, light loads, learn to pace.",
+    sessionsToAdvance: 6,
+    loadGuide: "Light — vest 10-20 lb · KB 26-35 lb · sandbag 40-60 lb · sled light",
+  },
+  {
+    id: 2, name: "FIELD READY", codename: "Operator",
+    color: "#38BDF8", accent: "#0EA5E9",
+    desc: "Add load and duration. Vest work, carries, sled starts.",
+    sessionsToAdvance: 8,
+    loadGuide: "Moderate — vest 20 lb · KB 35-44 lb · sandbag 60-80 lb · sled moderate",
+  },
+  {
+    id: 3, name: "SMOKE SHOW", codename: "Technician",
+    color: "#FBBF24", accent: "#F59E0B",
+    desc: "Firefighter engine. Stairs, drags, sustained grinds under load.",
+    sessionsToAdvance: 8,
+    loadGuide: "Working — vest 20-30 lb · KB 44-53 lb · sandbag 80 lb · sled heavy",
+  },
+  {
+    id: 4, name: "GUT CHECK", codename: "Veteran",
+    color: "#FB923C", accent: "#EA580C",
+    desc: "Long efforts, heavy carries, mixed-modal chaos. No easy days.",
+    sessionsToAdvance: 10,
+    loadGuide: "Heavy — vest 30 lb · KB 53 lb · sandbag 80-100 lb · sled heavy",
+  },
+  {
+    id: 5, name: "MASS CASUALTY", codename: "Team Leader",
+    color: "#F87171", accent: "#DC2626",
+    desc: "Sustained max-effort work capacity. Built for the worst day.",
+    sessionsToAdvance: 12,
+    loadGuide: "Very heavy — vest 30-40 lb · KB 53-70 lb · sandbag 100 lb · sled max",
+  },
+  {
+    id: 6, name: "SELECTION", codename: "Ghost",
+    color: "#C084FC", accent: "#9333EA",
+    desc: "The apex. Everything, under load, for time, when you're smoked.",
+    sessionsToAdvance: 999,
+    loadGuide: "Max — vest 40 lb · KB 70 lb · sandbag 100+ lb · sled max · ruck 45 lb",
+  },
 ];
 
-// Generate 365 days by cycling through the 36 metcons with variations
-function getMetConForDay(dayNum) {
-  const idx = (dayNum - 1) % METCONS.length;
-  return METCONS[idx];
-}
+// ── WORKOUT LIBRARY BY TIER ────────────────────────────────────────────────────
+// Each tier has multiple workouts that cycle. Format types:
+// FOR TIME | AMRAP | INTERVALS | EMOM | LADDER | CHIPPER | GRIND
+// Every workout has a built-in timer where applicable.
+
+const WORKOUTS = {
+  1: [
+    { name:"First Formation", type:"FOR TIME", dur:12,
+      gear:["Bodyweight","Weight Vest (light)"],
+      brief:"Baseline test. Move steady, don't redline.",
+      blocks:[
+        { move:"Run / Ruck", detail:"400m easy pace" },
+        { move:"Air Squats", detail:"40 reps" },
+        { move:"Push-Ups", detail:"30 reps" },
+        { move:"Walking Lunges", detail:"40 steps" },
+        { move:"Run / Ruck", detail:"400m to finish" },
+      ],
+      rx:"Vest optional (10-20 lb). Target sub-12 min. This is your benchmark — log the time." },
+    { name:"Stair Intro", type:"INTERVALS", dur:15, rounds:5,
+      gear:["Stairs / Stadium"],
+      brief:"5 rounds. Learn to pace stairs — they humble everyone.",
+      blocks:[
+        { move:"Stair Climb", detail:"Up 3-4 flights, fast" },
+        { move:"Walk Down", detail:"Recover on the descent" },
+        { move:"Rest", detail:"60 sec between rounds" },
+      ],
+      rx:"Steady effort, not a sprint yet. If no stairs: 20 step-ups per round." },
+    { name:"KB Foundations", type:"EMOM", dur:16, rounds:16,
+      gear:["Kettlebell (light)"],
+      brief:"E2MOM × 8. Groove the swing and carry.",
+      blocks:[
+        { move:"KB Swings", detail:"15 reps (Russian, chest height)" },
+        { move:"KB Suitcase Carry", detail:"40m each side, remaining time" },
+      ],
+      rx:"26-35 lb bell. Rest is whatever's left of the 2 min. Hinge, don't squat." },
+    { name:"Sandbag Onboard", type:"AMRAP", dur:12,
+      gear:["Sandbag (light)"],
+      brief:"AMRAP 12. Meet the bag.",
+      blocks:[
+        { move:"Sandbag Clean to Shoulder", detail:"5 each side" },
+        { move:"Sandbag Carry", detail:"40m bear hug" },
+        { move:"Sandbag Ground-to-Shoulder", detail:"5 reps" },
+        { move:"Rest as needed", detail:"—" },
+      ],
+      rx:"40-60 lb bag. Round back is fine to lift a bag off the deck — brace hard." },
+    { name:"Sprint Ladder", type:"LADDER", dur:14,
+      gear:["Open Ground / Track"],
+      brief:"Ascending sprints. Build the top end gently.",
+      blocks:[
+        { move:"Sprints", detail:"50m → 100m → 150m → 200m → 150m → 100m → 50m" },
+        { move:"Walk back", detail:"Full recovery between each" },
+      ],
+      rx:"Build to ~80% effort. Full rest. This is priming, not punishment." },
+    { name:"Ruck & Carry", type:"FOR TIME", dur:20,
+      gear:["Ruck / Vest","Kettlebell (light)"],
+      brief:"Steady state under light load.",
+      blocks:[
+        { move:"Ruck / Vest Walk", detail:"800m brisk" },
+        { move:"KB Farmer Carry", detail:"100m" },
+        { move:"Ruck / Vest Walk", detail:"800m brisk" },
+      ],
+      rx:"Keep moving. This builds the aerobic base everything else sits on." },
+  ],
+  2: [
+    { name:"Engine Start", type:"AMRAP", dur:15,
+      gear:["Weight Vest","Kettlebell"],
+      brief:"AMRAP 15 under vest. Settle into discomfort.",
+      blocks:[
+        { move:"Run / Ruck", detail:"200m" },
+        { move:"KB Goblet Squats", detail:"15 reps" },
+        { move:"Push-Ups", detail:"20 reps" },
+        { move:"KB Swings", detail:"20 reps" },
+      ],
+      rx:"20 lb vest, 35-44 lb bell. Target 5+ rounds. Break before you fail." },
+    { name:"Sled Starts", type:"INTERVALS", dur:16, rounds:8,
+      gear:["Sled","Weight Vest"],
+      brief:"8 rounds. Drive the sled, walk it back.",
+      blocks:[
+        { move:"Sled Push", detail:"25m hard drive" },
+        { move:"Sled Pull (backward drag)", detail:"25m back" },
+        { move:"Rest", detail:"60 sec" },
+      ],
+      rx:"Moderate load — should slow you down but not stop you. Low hips on push." },
+    { name:"Stadium Grind", type:"INTERVALS", dur:18, rounds:6,
+      gear:["Stairs / Stadium","Weight Vest"],
+      brief:"6 rounds. Vest on the stairs now.",
+      blocks:[
+        { move:"Stair Climb", detail:"4-5 flights fast" },
+        { move:"Push-Ups (top)", detail:"15 reps at the top" },
+        { move:"Walk Down", detail:"Recover" },
+        { move:"Rest", detail:"45 sec" },
+      ],
+      rx:"20 lb vest. Consistent climb times = good pacing. No stairs: 30 step-ups." },
+    { name:"Sandbag Chipper", type:"CHIPPER", dur:18,
+      gear:["Sandbag","Weight Vest"],
+      brief:"Chip through it. One pass, no rounds.",
+      blocks:[
+        { move:"Sandbag Carry", detail:"200m bear hug" },
+        { move:"Sandbag Ground-to-Shoulder", detail:"20 reps (alt shoulders)" },
+        { move:"Sandbag Reverse Lunges", detail:"30 steps" },
+        { move:"Sandbag Carry", detail:"200m to finish" },
+      ],
+      rx:"60-80 lb bag. Put it down when you must, keep the clock honest." },
+    { name:"400 Repeats", type:"INTERVALS", dur:20, rounds:5,
+      gear:["Track / Open Ground","Weight Vest"],
+      brief:"5 × 400m. Learn your sustainable pace.",
+      blocks:[
+        { move:"Run", detail:"400m at 80% effort" },
+        { move:"Rest", detail:"90 sec walk" },
+      ],
+      rx:"Vest optional. Hold splits within 10 sec of each other. Even pacing wins." },
+    { name:"Carry Medley", type:"FOR TIME", dur:16,
+      gear:["Kettlebell","Sandbag"],
+      brief:"Loaded carries back to back. Grip and core.",
+      blocks:[
+        { move:"KB Farmer Carry", detail:"100m heavy" },
+        { move:"Sandbag Bear Hug Carry", detail:"100m" },
+        { move:"KB Rack Carry", detail:"100m (50 each side)" },
+        { move:"Sandbag Shoulder Carry", detail:"100m (50 each side)" },
+      ],
+      rx:"Minimize drops. Every drop is a rep you owe on the next round." },
+  ],
+  3: [
+    { name:"Working Fire", type:"FOR TIME", dur:20,
+      gear:["Stairs","Weight Vest","Sandbag"],
+      brief:"Firefighter simulation. Stairs under load, then work.",
+      blocks:[
+        { move:"Stair Climb (vest)", detail:"6 flights" },
+        { move:"Sandbag Drag", detail:"30m (victim drag simulation)" },
+        { move:"Sandbag Ground-to-Shoulder", detail:"15 reps" },
+        { move:"Stair Climb (vest)", detail:"6 flights" },
+        { move:"Sandbag Drag", detail:"30m back" },
+      ],
+      rx:"20-30 lb vest, 80 lb bag. This is the job. Move with purpose." },
+    { name:"Sled Suffer", type:"INTERVALS", dur:18, rounds:8,
+      gear:["Sled","Weight Vest"],
+      brief:"8 heavy rounds. Push, pull, no quit.",
+      blocks:[
+        { move:"Sled Push", detail:"30m heavy" },
+        { move:"Sled Rope Pull", detail:"30m hand-over-hand" },
+        { move:"Rest", detail:"45 sec" },
+      ],
+      rx:"Heavy sled. Grind pace. Drive through the legs, brace the trunk." },
+    { name:"KB Gauntlet", type:"EMOM", dur:20, rounds:20,
+      gear:["Kettlebell","Weight Vest"],
+      brief:"EMOM 20. Four movements rotating.",
+      blocks:[
+        { move:"Min 1", detail:"KB Swings ×20" },
+        { move:"Min 2", detail:"KB Goblet Squats ×15" },
+        { move:"Min 3", detail:"KB Push Press ×10 each" },
+        { move:"Min 4", detail:"KB Farmer Hold ×remaining time" },
+      ],
+      rx:"44-53 lb bell. If you can't finish a minute's reps, scale reps not load." },
+    { name:"Hose Advance", type:"CHIPPER", dur:22,
+      gear:["Sled","Sandbag","Weight Vest"],
+      brief:"Simulated hose advance and haul. One brutal pass.",
+      blocks:[
+        { move:"Sled Pull (toward you)", detail:"50m hand-over-hand" },
+        { move:"Sandbag Carry", detail:"100m" },
+        { move:"Sandbag Ground-to-Shoulder", detail:"20 reps" },
+        { move:"Sled Push", detail:"50m" },
+        { move:"Sandbag Drag", detail:"50m to finish" },
+      ],
+      rx:"Full kit. This is a grind — pace it or it breaks you at the halfway point." },
+    { name:"Hill Sprints", type:"INTERVALS", dur:18, rounds:10,
+      gear:["Hill / Incline","Weight Vest"],
+      brief:"10 hill sprints. Where mental toughness is built.",
+      blocks:[
+        { move:"Hill Sprint", detail:"40-50m steep, max effort" },
+        { move:"Walk Down", detail:"Full recovery" },
+      ],
+      rx:"Vest optional. Every sprint at 90%+. No jogging the last two — earn them." },
+    { name:"The Grind", type:"AMRAP", dur:20,
+      gear:["Sandbag","Kettlebell","Weight Vest"],
+      brief:"AMRAP 20. Sustained mixed work.",
+      blocks:[
+        { move:"Sandbag Carry", detail:"50m" },
+        { move:"KB Swings", detail:"20 reps" },
+        { move:"Sandbag Reverse Lunges", detail:"20 steps" },
+        { move:"KB Push Press", detail:"10 each side" },
+        { move:"Run / Ruck", detail:"200m" },
+      ],
+      rx:"Target 4+ rounds. This is a work-capacity builder — keep transitions tight." },
+  ],
+  4: [
+    { name:"Long Haul", type:"FOR TIME", dur:30,
+      gear:["Ruck","Sandbag","Kettlebell"],
+      brief:"30 min of loaded movement. Mental as much as physical.",
+      blocks:[
+        { move:"Ruck", detail:"1 mile / 1600m" },
+        { move:"Sandbag Ground-to-Shoulder", detail:"30 reps" },
+        { move:"KB Farmer Carry", detail:"200m" },
+        { move:"Ruck", detail:"800m to finish" },
+      ],
+      rx:"30 lb vest/ruck, 80-100 lb bag. Settle in — this rewards patience and grit." },
+    { name:"Sled Marathon", type:"INTERVALS", dur:24, rounds:10,
+      gear:["Sled","Weight Vest"],
+      brief:"10 rounds heavy sled. Legs will scream.",
+      blocks:[
+        { move:"Sled Push", detail:"40m heavy" },
+        { move:"Sled Backward Drag", detail:"40m" },
+        { move:"Rest", detail:"40 sec" },
+      ],
+      rx:"Heavy. Short rest. This is a leg and lung annihilator — respect the pace." },
+    { name:"Stairwell Hell", type:"INTERVALS", dur:24, rounds:8,
+      gear:["Stairs","Weight Vest","Kettlebell"],
+      brief:"8 rounds. Stairs plus KB work under load.",
+      blocks:[
+        { move:"Stair Climb (vest)", detail:"8 flights" },
+        { move:"KB Swings", detail:"20 reps at top" },
+        { move:"Walk Down", detail:"Recover" },
+        { move:"Rest", detail:"30 sec" },
+      ],
+      rx:"30 lb vest, 53 lb bell. High-rise fire scenario. Controlled, relentless." },
+    { name:"Casualty Carry", type:"CHIPPER", dur:26,
+      gear:["Sandbag","Sled","Weight Vest"],
+      brief:"Drag, carry, haul. The rescue chipper.",
+      blocks:[
+        { move:"Sandbag Drag", detail:"100m (victim drag)" },
+        { move:"Sandbag Ground-to-Shoulder", detail:"25 reps" },
+        { move:"Sled Pull", detail:"75m hand-over-hand" },
+        { move:"Sandbag Carry", detail:"200m" },
+        { move:"Sled Push", detail:"75m to finish" },
+      ],
+      rx:"Full heavy kit. One pass. Break the big sets into chunks and keep moving." },
+    { name:"800 Repeats", type:"INTERVALS", dur:28, rounds:5,
+      gear:["Track","Weight Vest"],
+      brief:"5 × 800m. The classic engine tester, now under vest.",
+      blocks:[
+        { move:"Run", detail:"800m hard" },
+        { move:"Rest", detail:"2 min" },
+      ],
+      rx:"Vest 20-30 lb. Hold consistent splits. The last rep should match the first." },
+    { name:"Chaos AMRAP", type:"AMRAP", dur:25,
+      gear:["Sandbag","Kettlebell","Sled","Weight Vest"],
+      brief:"AMRAP 25. Everything, rotating, under load.",
+      blocks:[
+        { move:"Sled Push", detail:"30m" },
+        { move:"Sandbag Ground-to-Shoulder", detail:"10 reps" },
+        { move:"KB Swings", detail:"25 reps" },
+        { move:"Sandbag Carry", detail:"50m" },
+        { move:"Hill / Stair Sprint", detail:"1 climb" },
+      ],
+      rx:"Target 4+ rounds. Long, mixed, unforgiving. Fuel and hydrate before this." },
+  ],
+  5: [
+    { name:"Mass Cal", type:"FOR TIME", dur:35,
+      gear:["Sandbag","Sled","Kettlebell","Weight Vest"],
+      brief:"35 min. Sustained rescue-scenario work capacity.",
+      blocks:[
+        { move:"Sandbag Drag", detail:"100m" },
+        { move:"Sled Push", detail:"50m" },
+        { move:"Sandbag Ground-to-Shoulder", detail:"30 reps" },
+        { move:"KB Farmer Carry", detail:"200m" },
+        { move:"Sled Pull", detail:"50m" },
+        { move:"Sandbag Carry", detail:"200m to finish" },
+      ],
+      rx:"Very heavy vest 30-40 lb. This is a war of attrition. Pace to survive it." },
+    { name:"Sled Death March", type:"INTERVALS", dur:30, rounds:12,
+      gear:["Sled","Weight Vest"],
+      brief:"12 rounds. Heaviest sled you can move with purpose.",
+      blocks:[
+        { move:"Sled Push", detail:"40m max heavy" },
+        { move:"Sled Rope Pull", detail:"40m" },
+        { move:"Rest", detail:"30 sec" },
+      ],
+      rx:"Max sustainable load. 30 sec rest is not enough — that's the point." },
+    { name:"Vertical Assault", type:"INTERVALS", dur:30, rounds:10,
+      gear:["Stairs","Weight Vest","Sandbag"],
+      brief:"10 rounds. Stairs with a bag. High-rise nightmare.",
+      blocks:[
+        { move:"Stair Climb (vest + bag)", detail:"8-10 flights carrying sandbag" },
+        { move:"Sandbag Ground-to-Shoulder", detail:"10 reps at top" },
+        { move:"Walk Down", detail:"Recover" },
+        { move:"Rest", detail:"30 sec" },
+      ],
+      rx:"40 lb vest, carry 80-100 lb bag up. This is elite. Scale flights if needed." },
+    { name:"The Full Send", type:"CHIPPER", dur:32,
+      gear:["Sandbag","Sled","Kettlebell","Weight Vest"],
+      brief:"Massive chipper. One pass through hell.",
+      blocks:[
+        { move:"Sled Pull", detail:"100m" },
+        { move:"Sandbag Ground-to-Shoulder", detail:"40 reps" },
+        { move:"KB Swings", detail:"50 reps" },
+        { move:"Sandbag Drag", detail:"100m" },
+        { move:"Sled Push", detail:"100m" },
+        { move:"Sandbag Carry", detail:"200m to finish" },
+      ],
+      rx:"Full max kit. Chunk everything. Expect 25-32 min of continuous grind." },
+    { name:"Mile Repeats", type:"INTERVALS", dur:32, rounds:3,
+      gear:["Track / Road","Weight Vest"],
+      brief:"3 × 1 mile under vest. Pure engine and will.",
+      blocks:[
+        { move:"Run", detail:"1 mile hard" },
+        { move:"Rest", detail:"3 min" },
+      ],
+      rx:"Vest 30 lb. Negative split if you can. This is where the mind breaks first." },
+    { name:"Total Chaos", type:"AMRAP", dur:30,
+      gear:["Sandbag","Kettlebell","Sled","Stairs","Weight Vest"],
+      brief:"AMRAP 30. Every modality, maximum load.",
+      blocks:[
+        { move:"Sled Push", detail:"40m" },
+        { move:"Stair / Hill Climb", detail:"1 full climb" },
+        { move:"Sandbag Ground-to-Shoulder", detail:"15 reps" },
+        { move:"KB Push Press", detail:"10 each side" },
+        { move:"Sandbag Carry", detail:"100m" },
+        { move:"Run / Ruck", detail:"200m" },
+      ],
+      rx:"Target 4+ rounds. Half an hour of maximal mixed work. Elite conditioning." },
+  ],
+  6: [
+    { name:"Selection Day", type:"FOR TIME", dur:45,
+      gear:["Ruck","Sandbag","Sled","Kettlebell","Weight Vest"],
+      brief:"45 min. The apex test. Everything you've built.",
+      blocks:[
+        { move:"Ruck", detail:"1 mile (45 lb)" },
+        { move:"Sandbag Ground-to-Shoulder", detail:"50 reps" },
+        { move:"Sled Push", detail:"100m" },
+        { move:"KB Farmer Carry", detail:"400m" },
+        { move:"Sandbag Drag", detail:"100m" },
+        { move:"Sled Pull", detail:"100m" },
+        { move:"Ruck", detail:"1 mile to finish" },
+      ],
+      rx:"Max everything, 45 lb ruck. This is the standard few reach. Own it." },
+    { name:"Ghost Protocol", type:"INTERVALS", dur:40, rounds:12,
+      gear:["Sled","Sandbag","Weight Vest"],
+      brief:"12 rounds. Max load, minimal rest, no mercy.",
+      blocks:[
+        { move:"Sled Push", detail:"40m max" },
+        { move:"Sandbag Ground-to-Shoulder", detail:"10 reps" },
+        { move:"Sled Pull", detail:"40m" },
+        { move:"Rest", detail:"20 sec" },
+      ],
+      rx:"Everything maxed. 20 sec rest. Only Ghost tier attempts this. Survive it." },
+    { name:"Tower Run", type:"INTERVALS", dur:40, rounds:12,
+      gear:["Stairs","Weight Vest","Sandbag"],
+      brief:"12 rounds. Loaded stairs until your legs quit.",
+      blocks:[
+        { move:"Stair Climb (vest + bag)", detail:"10 flights with sandbag" },
+        { move:"Sandbag Ground-to-Shoulder", detail:"12 reps" },
+        { move:"Walk Down", detail:"Recover" },
+        { move:"Rest", detail:"20 sec" },
+      ],
+      rx:"40 lb vest + 100 lb bag up. The definitive high-rise standard. Relentless." },
+    { name:"The Reckoning", type:"CHIPPER", dur:42,
+      gear:["Sandbag","Sled","Kettlebell","Ruck","Weight Vest"],
+      brief:"The ultimate chipper. One pass. Empty the tank.",
+      blocks:[
+        { move:"Ruck", detail:"800m" },
+        { move:"Sled Pull", detail:"100m" },
+        { move:"Sandbag Ground-to-Shoulder", detail:"50 reps" },
+        { move:"KB Swings", detail:"75 reps" },
+        { move:"Sandbag Drag", detail:"100m" },
+        { move:"Sled Push", detail:"100m" },
+        { move:"Sandbag Carry", detail:"400m" },
+        { move:"Ruck", detail:"800m to finish" },
+      ],
+      rx:"Everything, max load. 35-42 min of continuous max effort. The final boss." },
+    { name:"2-Mile Standard", type:"INTERVALS", dur:40, rounds:2,
+      gear:["Track / Road","Weight Vest"],
+      brief:"2 × 2 miles under vest. The mental and aerobic apex.",
+      blocks:[
+        { move:"Run", detail:"2 miles hard" },
+        { move:"Rest", detail:"5 min" },
+      ],
+      rx:"Vest 40 lb. Hold pace across both. This is where the strong are separated." },
+    { name:"Apex", type:"AMRAP", dur:40,
+      gear:["Sandbag","Kettlebell","Sled","Stairs","Ruck","Weight Vest"],
+      brief:"AMRAP 40. Every modality, max load, 40 minutes.",
+      blocks:[
+        { move:"Sled Push", detail:"50m" },
+        { move:"Stair / Hill Climb", detail:"1 full climb (loaded)" },
+        { move:"Sandbag Ground-to-Shoulder", detail:"20 reps" },
+        { move:"KB Push Press", detail:"12 each side" },
+        { move:"Sandbag Carry", detail:"100m" },
+        { move:"Ruck / Run", detail:"400m" },
+      ],
+      rx:"Target 4+ rounds. 40 min of maximal everything. The peak of tactical fitness." },
+  ],
+};
+
+// ── STORAGE ─────────────────────────────────────────────────────────────────────
+const LS = {
+  get: (k) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
 
 function todayKey() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 }
 
-function getDayNum() {
-  const start = new Date("2025-01-01");
-  const now = new Date();
-  return Math.floor((now - start) / (1000*60*60*24)) + 1;
+// ── TIER / PROGRESS LOGIC ────────────────────────────────────────────────────────
+// progress = { tier: 1-6, sessionsInTier: n, workoutIndex: n }
+function getProgress() {
+  return LS.get("metcon_progress") || { tier: 1, sessionsInTier: 0, workoutIndex: 0 };
+}
+function currentWorkout(progress) {
+  const list = WORKOUTS[progress.tier];
+  return list[progress.workoutIndex % list.length];
 }
 
-const TYPE_COLORS = {
-  "EMOM":     "#00E5A0",
-  "AMRAP":    "#FF6B6B",
-  "Intervals":"#FFD93D",
-  "Tabata":   "#FF9A3C",
-  "For Time": "#4FACFE",
-  "Ladder":   "#C471ED",
-  "Circuit":  "#FF6B9D",
+const TYPE_ICON = {
+  "FOR TIME":"⏱","AMRAP":"🔁","INTERVALS":"📊","EMOM":"⏲","LADDER":"📈","CHIPPER":"🪓","GRIND":"⚙",
 };
 
-const LS = {
-  get: (k) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } },
-  set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
-};
-
-// ─── MAIN APP ─────────────────────────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════════════
 export default function App() {
-  const [view, setView] = useState("home"); // home | timer | history
+  const [progress, setProgress] = useState(getProgress);
   const [completed, setCompleted] = useState(() => LS.get("metcon_completed") || {});
   const [skipped, setSkipped] = useState(() => LS.get("metcon_skipped") || {});
+  const [view, setView] = useState("home");
 
-  const dayNum = getDayNum();
-  const todayMetcon = getMetConForDay(dayNum);
+  const tier = TIERS[progress.tier - 1];
+  const workout = currentWorkout(progress);
   const todayDone = completed[todayKey()];
-  const todaySkipped = skipped[todayKey()];
-  const color = TYPE_COLORS[todayMetcon.type] || "#00E5A0";
+  const todaySkip = skipped[todayKey()];
 
-  const markDone = () => {
-    const next = { ...completed, [todayKey()]: { metcon: todayMetcon.id, ts: Date.now() } };
-    setCompleted(next);
-    LS.set("metcon_completed", next);
+  const saveProgress = (p) => { setProgress(p); LS.set("metcon_progress", p); };
+
+  const completeWorkout = () => {
+    const nextCompleted = { ...completed, [todayKey()]: { tier: progress.tier, workout: workout.name, ts: Date.now() } };
+    setCompleted(nextCompleted); LS.set("metcon_completed", nextCompleted);
+
+    // Advance pyramid
+    const newSessions = progress.sessionsInTier + 1;
+    let np;
+    if (newSessions >= tier.sessionsToAdvance && progress.tier < 6) {
+      np = { tier: progress.tier + 1, sessionsInTier: 0, workoutIndex: 0 };
+    } else {
+      np = { ...progress, sessionsInTier: newSessions, workoutIndex: progress.workoutIndex + 1 };
+    }
+    saveProgress(np);
+    setView("home");
   };
 
-  const markSkipped = () => {
-    const next = { ...skipped, [todayKey()]: true };
-    setSkipped(next);
-    LS.set("metcon_skipped", next);
+  const skipToday = () => {
+    const ns = { ...skipped, [todayKey()]: true };
+    setSkipped(ns); LS.set("metcon_skipped", ns);
+    saveProgress({ ...progress, workoutIndex: progress.workoutIndex + 1 });
   };
 
-  if (view === "timer") return <TimerView metcon={todayMetcon} onBack={() => setView("home")} onDone={() => { markDone(); setView("home"); }} />;
-  if (view === "history") return <HistoryView completed={completed} skipped={skipped} onBack={() => setView("home")} />;
+  if (view === "timer") return <TimerView workout={workout} tier={tier} onBack={() => setView("home")} onDone={completeWorkout} />;
+  if (view === "tiers") return <TiersView progress={progress} onBack={() => setView("home")} />;
+  if (view === "log")   return <LogView completed={completed} skipped={skipped} onBack={() => setView("home")} />;
+
+  const advanced = progress.sessionsInTier;
+  const needed = tier.sessionsToAdvance;
+  const pctToNext = progress.tier < 6 ? Math.min(100, Math.round((advanced / needed) * 100)) : 100;
 
   return (
     <div style={S.app}>
@@ -408,98 +512,115 @@ export default function App() {
       <div style={S.header}>
         <div style={S.headerRow}>
           <div>
-            <div style={S.logo}>MET<span style={{ color }}>CON</span></div>
-            <div style={S.sub}>Daily Conditioning · Full Gym · Optional</div>
+            <div style={S.logo}>TACTICAL<span style={{ color: tier.color }}>·</span>OPS</div>
+            <div style={S.sub}>Pyramid Conditioning · Military / Fire / Tactical</div>
           </div>
-          <button onClick={() => setView("history")} style={S.histBtn}>📋 Log</button>
+          <div style={{ display:"flex", gap:6 }}>
+            <button onClick={() => setView("tiers")} style={S.iconBtn}>▲</button>
+            <button onClick={() => setView("log")} style={S.iconBtn}>▤</button>
+          </div>
         </div>
       </div>
 
-      {/* Day badge */}
-      <div style={S.dayBadge}>
-        <div style={{ ...S.dayNum, color }}>DAY {dayNum}</div>
-        <div style={S.dateStr}>{new Date().toLocaleDateString("en-US", { weekday:"long", month:"long", day:"numeric" })}</div>
-      </div>
-
-      {/* Today's MetCon Card */}
-      <div style={{ ...S.mainCard, borderColor: color + "55", background: color + "08" }}>
-        {/* Type + Duration */}
-        <div style={S.cardTop}>
-          <div style={{ ...S.typeBadge, background: color + "20", color, borderColor: color + "44" }}>
-            {todayMetcon.type}
+      {/* Current tier banner */}
+      <div style={{ ...S.tierBanner, borderColor: tier.color, background: `linear-gradient(135deg, ${tier.color}18, transparent)` }}>
+        <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start" }}>
+          <div>
+            <div style={{ ...S.tierLevel, color: tier.color }}>TIER {tier.id} / 6 · {tier.codename.toUpperCase()}</div>
+            <div style={S.tierName}>{tier.name}</div>
+            <div style={S.tierDesc}>{tier.desc}</div>
           </div>
-          <div style={S.duration}>⏱ {todayMetcon.duration} MIN</div>
-          <div style={S.equipRow}>
-            {todayMetcon.equipment.map(e => (
-              <span key={e} style={S.equipTag}>{e}</span>
-            ))}
+          <div style={{ ...S.tierChip, borderColor: tier.color, color: tier.color }}>{tier.codename}</div>
+        </div>
+        {/* Progress to next tier */}
+        <div style={{ marginTop:12 }}>
+          <div style={{ display:"flex", justifyContent:"space-between", marginBottom:5 }}>
+            <span style={{ fontSize:10, color:"#8a8f8a", letterSpacing:1 }}>
+              {progress.tier < 6 ? `PROGRESS TO TIER ${tier.id + 1}` : "MAX TIER REACHED"}
+            </span>
+            <span style={{ fontSize:10, color: tier.color, fontWeight:700 }}>
+              {progress.tier < 6 ? `${advanced} / ${needed} sessions` : `${advanced} logged`}
+            </span>
+          </div>
+          <div style={S.progTrack}>
+            <div style={{ width:`${pctToNext}%`, height:"100%", background: tier.color, borderRadius:3, transition:"width 0.4s" }} />
           </div>
         </div>
+      </div>
 
-        <div style={{ ...S.metconName, color }}>{todayMetcon.name}</div>
-        <div style={S.metconDesc}>{todayMetcon.description}</div>
+      {/* Load guide */}
+      <div style={S.loadGuide}>
+        <span style={{ fontSize:9, letterSpacing:2, color:"#6b706b", fontWeight:700 }}>TODAY'S LOADING</span>
+        <div style={{ fontSize:11, color:"#a8ada8", marginTop:3, lineHeight:1.5 }}>{tier.loadGuide}</div>
+      </div>
 
-        {/* Movements */}
-        <div style={S.movementList}>
-          {todayMetcon.work.map((w, i) => (
-            <div key={i} style={S.movement}>
-              <div style={{ ...S.moveDot, background: color }} />
-              <div>
-                <div style={S.moveName}>{w.move}</div>
-                <div style={S.moveDetail}>{w.detail}</div>
-                {w.rest && <div style={S.moveRest}>↪ {w.rest}</div>}
+      {/* Today's workout card */}
+      <div style={{ ...S.woCard, borderColor: tier.color + "55" }}>
+        <div style={S.woTop}>
+          <div style={{ ...S.typeTag, background: tier.color + "22", color: tier.color, borderColor: tier.color + "55" }}>
+            {TYPE_ICON[workout.type] || "⚙"} {workout.type}
+          </div>
+          <div style={S.woDur}>⏱ {workout.dur} MIN</div>
+        </div>
+
+        <div style={{ ...S.woName, color: tier.color }}>{workout.name}</div>
+        <div style={S.woBrief}>{workout.brief}</div>
+
+        {/* Gear */}
+        <div style={S.gearRow}>
+          {workout.gear.map(g => <span key={g} style={S.gearTag}>{g}</span>)}
+        </div>
+
+        {/* Blocks */}
+        <div style={S.blockList}>
+          {workout.blocks.map((bl, i) => (
+            <div key={i} style={S.block}>
+              <div style={{ ...S.blockDot, background: tier.color }} />
+              <div style={{ flex:1 }}>
+                <div style={S.blockMove}>{bl.move}</div>
+                <div style={S.blockDetail}>{bl.detail}</div>
               </div>
             </div>
           ))}
         </div>
 
-        {/* RX note */}
-        <div style={{ ...S.rxBox, borderColor: color + "33" }}>
-          <div style={{ ...S.rxLabel, color }}>RX NOTES</div>
-          <div style={S.rxText}>{todayMetcon.rx}</div>
+        {/* RX */}
+        <div style={{ ...S.rxBox, borderColor: tier.color + "33" }}>
+          <div style={{ ...S.rxLabel, color: tier.color }}>RX / STANDARD</div>
+          <div style={S.rxText}>{workout.rx}</div>
         </div>
       </div>
 
-      {/* Action Buttons */}
-      {!todayDone && !todaySkipped ? (
+      {/* Actions */}
+      {!todayDone && !todaySkip ? (
         <div style={S.actionRow}>
-          <button onClick={() => setView("timer")} style={{ ...S.goBtn, background: color }}>
-            🔥 Start Workout
-          </button>
-          <button onClick={markSkipped} style={S.skipBtn}>
-            Skip Today
-          </button>
+          <button onClick={() => setView("timer")} style={{ ...S.goBtn, background: tier.color }}>▶ BEGIN MISSION</button>
+          <button onClick={skipToday} style={S.skipBtn}>Skip</button>
         </div>
       ) : todayDone ? (
-        <div style={{ ...S.doneCard, borderColor: color + "55" }}>
-          <div style={{ ...S.doneCheck, color }}>✓</div>
-          <div style={S.doneText}>Done for today</div>
-          <div style={S.doneTime}>Completed at {new Date(todayDone.ts).toLocaleTimeString("en-US", { hour:"numeric", minute:"2-digit" })}</div>
+        <div style={{ ...S.doneCard, borderColor: tier.color + "55" }}>
+          <div style={{ fontSize:32, color: tier.color }}>✓</div>
+          <div style={S.doneText}>Mission complete</div>
+          <div style={S.doneSub}>{new Date(todayDone.ts).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"})} · {todayDone.workout}</div>
         </div>
       ) : (
-        <div style={S.skippedCard}>
-          <div style={S.skippedText}>Skipped today — come back tomorrow 💪</div>
-          <button onClick={() => { const s = { ...skipped }; delete s[todayKey()]; setSkipped(s); LS.set("metcon_skipped", s); }} style={S.undoBtn}>
-            Undo — I'll do it
-          </button>
+        <div style={S.skipCard}>
+          <div style={{ fontSize:13, color:"#6b706b" }}>Skipped today. Back at it tomorrow.</div>
+          <button onClick={() => { const s = {...skipped}; delete s[todayKey()]; setSkipped(s); LS.set("metcon_skipped", s); }} style={S.undoBtn}>Undo</button>
         </div>
       )}
 
-      {/* Streak */}
-      <StreakBar completed={completed} skipped={skipped} color={color} />
-
-      {/* Upcoming preview */}
-      <div style={S.upcomingSection}>
-        <div style={S.upcomingTitle}>COMING UP</div>
-        {[1,2,3].map(offset => {
-          const mc = getMetConForDay(dayNum + offset);
-          const c2 = TYPE_COLORS[mc.type] || "#00E5A0";
+      {/* Next up preview */}
+      <div style={S.nextSection}>
+        <div style={S.nextTitle}>NEXT IN ROTATION</div>
+        {[1,2,3].map(off => {
+          const list = WORKOUTS[progress.tier];
+          const nw = list[(progress.workoutIndex + off) % list.length];
           return (
-            <div key={offset} style={S.upcomingRow}>
-              <div style={{ ...S.upcomingDay, color: c2 }}>+{offset}d</div>
-              <div style={{ ...S.upcomingType, background: c2+"15", color: c2 }}>{mc.type}</div>
-              <div style={S.upcomingName}>{mc.name}</div>
-              <div style={S.upcomingDur}>{mc.duration}m</div>
+            <div key={off} style={S.nextRow}>
+              <span style={{ ...S.nextType, background: tier.color+"18", color: tier.color }}>{nw.type}</span>
+              <span style={S.nextName}>{nw.name}</span>
+              <span style={S.nextDur}>{nw.dur}m</span>
             </div>
           );
         })}
@@ -508,353 +629,307 @@ export default function App() {
   );
 }
 
-// ─── STREAK BAR ───────────────────────────────────────────────────────────────
-function StreakBar({ completed, skipped, color }) {
-  const days = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date();
-    d.setDate(d.getDate() - (6 - i));
-    const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
-    const isToday = i === 6;
-    const done = !!completed[key];
-    const skip = !!skipped[key];
-    return { key, isToday, done, skip, label: d.toLocaleDateString("en-US",{weekday:"short"}).slice(0,2).toUpperCase() };
-  });
-
-  const streak = (() => {
-    let s = 0;
-    for (let i = days.length - 1; i >= 0; i--) {
-      if (days[i].done) s++;
-      else if (days[i].isToday) continue;
-      else break;
-    }
-    return s;
-  })();
-
-  return (
-    <div style={S.streakSection}>
-      <div style={S.streakRow}>
-        <div style={S.streakLabel}>LAST 7 DAYS</div>
-        <div style={{ fontSize:12, color, fontWeight:700 }}>{streak} day streak 🔥</div>
-      </div>
-      <div style={S.streakDots}>
-        {days.map(d => (
-          <div key={d.key} style={{ alignItems:"center", display:"flex", flexDirection:"column", gap:4 }}>
-            <div style={{
-              width: 32, height: 32, borderRadius:"50%",
-              background: d.done ? color : d.skip ? "#1a1a1f" : d.isToday ? color+"22" : "#0f0f12",
-              border: `2px solid ${d.done ? color : d.isToday ? color+"66" : "#1a1a1f"}`,
-              display:"flex", alignItems:"center", justifyContent:"center",
-              fontSize: 14,
-            }}>
-              {d.done ? "✓" : d.skip ? "—" : ""}
-            </div>
-            <div style={{ fontSize:8, color: d.isToday ? color : "#333", letterSpacing:0.5 }}>{d.label}</div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-// ─── TIMER VIEW ───────────────────────────────────────────────────────────────
-function TimerView({ metcon, onBack, onDone }) {
-  const color = TYPE_COLORS[metcon.type] || "#00E5A0";
-  const totalSec = metcon.duration * 60;
+// ── TIMER VIEW ────────────────────────────────────────────────────────────────
+function TimerView({ workout, tier, onBack, onDone }) {
+  const totalSec = workout.dur * 60;
   const [elapsed, setElapsed] = useState(0);
   const [running, setRunning] = useState(false);
   const [done, setDone] = useState(false);
-  const [intervalSec, setIntervalSec] = useState(0); // for interval timer
-  const [intervalMode, setIntervalMode] = useState("work"); // work | rest
-  const intervalRef = useRef(null);
+  const ref = useRef(null);
 
-  // Interval presets for EMOM/Tabata/Intervals
-  const isIntervalType = ["EMOM","Tabata","Intervals"].includes(metcon.type);
-  const workDuration = metcon.type === "Tabata" ? 20 : metcon.type === "EMOM" ? 60 : 30;
-  const restDuration = metcon.type === "Tabata" ? 10 : metcon.type === "EMOM" ? 0 : 30;
+  const isInterval = ["INTERVALS","EMOM"].includes(workout.type);
+  const workDur = workout.type === "EMOM" ? 60 : 40;
+  const restDur = workout.type === "EMOM" ? 0 : 20;
+  const [intSec, setIntSec] = useState(0);
+  const [intMode, setIntMode] = useState("work");
 
   useEffect(() => {
     if (running && !done) {
-      intervalRef.current = setInterval(() => {
+      ref.current = setInterval(() => {
         setElapsed(prev => {
-          if (prev >= totalSec - 1) {
-            clearInterval(intervalRef.current);
-            setDone(true);
-            setRunning(false);
-            return totalSec;
-          }
+          if (prev >= totalSec - 1) { clearInterval(ref.current); setDone(true); setRunning(false);
+            try { if (navigator.vibrate) navigator.vibrate([300,100,300,100,300]); } catch {}
+            return totalSec; }
           return prev + 1;
         });
-        if (isIntervalType) {
-          setIntervalSec(prev => {
-            const cycleDur = workDuration + restDuration;
-            const posInCycle = (prev + 1) % cycleDur;
-            const newMode = posInCycle < workDuration ? "work" : "rest";
-            setIntervalMode(newMode);
+        if (isInterval) {
+          setIntSec(prev => {
+            const cyc = workDur + restDur;
+            const pos = (prev + 1) % cyc;
+            setIntMode(pos < workDur ? "work" : "rest");
             return prev + 1;
           });
         }
       }, 1000);
     }
-    return () => clearInterval(intervalRef.current);
-  }, [running, done, totalSec, isIntervalType, workDuration, restDuration]);
+    return () => clearInterval(ref.current);
+  }, [running, done, totalSec, isInterval, workDur, restDur]);
 
   const remaining = totalSec - elapsed;
-  const mins = Math.floor(remaining / 60);
-  const secs = remaining % 60;
-  const pct = elapsed / totalSec;
-
-  const cyclePos = isIntervalType ? intervalSec % (workDuration + restDuration) : 0;
-  const intervalRemaining = intervalMode === "work"
-    ? workDuration - cyclePos
-    : (workDuration + restDuration) - cyclePos;
-
-  const currentRound = isIntervalType ? Math.floor(intervalSec / (workDuration + restDuration)) + 1 : null;
+  const mm = Math.floor(remaining/60), ss = remaining%60;
+  const pct = elapsed/totalSec;
+  const cyc = workDur + restDur;
+  const cycPos = isInterval ? intSec % cyc : 0;
+  const intRemaining = intMode === "work" ? workDur - cycPos : cyc - cycPos;
+  const round = isInterval ? Math.floor(intSec / cyc) + 1 : null;
 
   return (
     <div style={{ ...S.app, display:"flex", flexDirection:"column" }}>
-      <div style={{ ...S.workoutHeader, borderBottomColor: color }}>
-        <button onClick={onBack} style={S.backBtn}>← Back</button>
+      <div style={{ ...S.woHeader, borderBottomColor: tier.color }}>
+        <button onClick={onBack} style={S.backBtn}>← Abort</button>
         <div style={{ flex:1, textAlign:"center" }}>
-          <div style={{ fontSize:9, letterSpacing:3, color, fontWeight:700 }}>{metcon.type}</div>
-          <div style={{ fontSize:16, fontWeight:700, color:"#fff" }}>{metcon.name}</div>
+          <div style={{ fontSize:9, letterSpacing:3, color: tier.color, fontWeight:700 }}>{workout.type} · TIER {tier.id}</div>
+          <div style={{ fontSize:16, fontWeight:700, color:"#fff" }}>{workout.name}</div>
         </div>
-        <div style={{ width:50 }} />
+        <div style={{ width:60 }} />
       </div>
 
-      {/* Main Timer */}
-      <div style={S.timerSection}>
-        <div style={{ position:"relative", width:220, height:220, margin:"0 auto" }}>
-          <svg width={220} height={220} style={{ transform:"rotate(-90deg)" }}>
-            <circle cx={110} cy={110} r={95} fill="none" stroke="#1a1a1f" strokeWidth={12} />
-            <circle cx={110} cy={110} r={95} fill="none"
-              stroke={done ? "#00E5A0" : color}
-              strokeWidth={12}
-              strokeDasharray={`${pct * 2 * Math.PI * 95} ${2 * Math.PI * 95}`}
-              strokeLinecap="round"
+      {/* Timer ring */}
+      <div style={S.timerWrap}>
+        <div style={{ position:"relative", width:240, height:240, margin:"0 auto" }}>
+          <svg width={240} height={240} style={{ transform:"rotate(-90deg)" }}>
+            <circle cx={120} cy={120} r={104} fill="none" stroke="#1a1f1a" strokeWidth={14} />
+            <circle cx={120} cy={120} r={104} fill="none" stroke={done ? "#4ADE80" : tier.color} strokeWidth={14}
+              strokeDasharray={`${pct * 2 * Math.PI * 104} ${2 * Math.PI * 104}`} strokeLinecap="round"
               style={{ transition:"stroke-dasharray 0.5s" }} />
           </svg>
           <div style={{ position:"absolute", inset:0, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center" }}>
-            {done ? (
-              <>
-                <div style={{ fontSize:48, color:"#00E5A0" }}>✓</div>
-                <div style={{ fontSize:14, color:"#00E5A0", fontWeight:700 }}>DONE!</div>
-              </>
-            ) : (
-              <>
-                <div style={{ fontSize:52, fontWeight:700, color, lineHeight:1, letterSpacing:-2 }}>
-                  {String(mins).padStart(2,"0")}:{String(secs).padStart(2,"0")}
-                </div>
-                <div style={{ fontSize:11, color:"#444", letterSpacing:2 }}>REMAINING</div>
-              </>
-            )}
+            {done ? (<>
+              <div style={{ fontSize:52, color:"#4ADE80" }}>✓</div>
+              <div style={{ fontSize:14, color:"#4ADE80", fontWeight:700, letterSpacing:2 }}>COMPLETE</div>
+            </>) : (<>
+              <div style={{ fontSize:58, fontWeight:800, color: tier.color, lineHeight:1, letterSpacing:-2 }}>
+                {String(mm).padStart(2,"0")}:{String(ss).padStart(2,"0")}
+              </div>
+              <div style={{ fontSize:11, color:"#6b706b", letterSpacing:3, marginTop:4 }}>REMAINING</div>
+            </>)}
           </div>
         </div>
 
-        {/* Interval indicator */}
-        {isIntervalType && running && !done && (
-          <div style={{ ...S.intervalBadge, background: intervalMode==="work" ? color+"20" : "#1a1a1f", borderColor: intervalMode==="work" ? color : "#333" }}>
-            <div style={{ ...S.intervalMode, color: intervalMode==="work" ? color : "#888" }}>
-              {intervalMode === "work" ? "⚡ WORK" : "💨 REST"}
+        {isInterval && running && !done && (
+          <div style={{ ...S.intBadge, background: intMode==="work" ? tier.color+"22" : "#1a1f1a", borderColor: intMode==="work" ? tier.color : "#333" }}>
+            <div style={{ fontSize:10, letterSpacing:3, fontWeight:700, color: intMode==="work" ? tier.color : "#888" }}>
+              {intMode==="work" ? "⚡ WORK" : "💨 REST"}
             </div>
-            <div style={{ fontSize:28, fontWeight:700, color: intervalMode==="work" ? color : "#555", lineHeight:1 }}>
-              {intervalRemaining}s
-            </div>
-            {currentRound && (
-              <div style={{ fontSize:10, color:"#444", letterSpacing:2 }}>ROUND {currentRound}</div>
-            )}
+            <div style={{ fontSize:30, fontWeight:800, color: intMode==="work" ? tier.color : "#555", lineHeight:1 }}>{intRemaining}s</div>
+            {round && <div style={{ fontSize:10, color:"#6b706b", letterSpacing:2 }}>ROUND {round}</div>}
           </div>
         )}
 
-        {/* Controls */}
-        <div style={S.timerControls}>
-          {!done ? (
-            <>
-              <button onClick={() => setRunning(r => !r)}
-                style={{ ...S.playBtn, background: running ? "#1a1a1f" : color, color: running ? color : "#000", borderColor: color }}>
-                {running ? "⏸ Pause" : elapsed === 0 ? "▶ Start" : "▶ Resume"}
-              </button>
-              <button onClick={() => { setElapsed(0); setIntervalSec(0); setRunning(false); setIntervalMode("work"); }} style={S.resetBtn}>
-                ↺ Reset
-              </button>
-            </>
-          ) : (
-            <button onClick={onDone} style={{ ...S.playBtn, background:"#00E5A0", color:"#000", borderColor:"#00E5A0", width:"100%" }}>
-              ✓ Mark Complete & Exit
+        <div style={S.timerCtrls}>
+          {!done ? (<>
+            <button onClick={() => setRunning(r => !r)} style={{ ...S.playBtn, background: running ? "#1a1f1a" : tier.color, color: running ? tier.color : "#0d0f0d", borderColor: tier.color }}>
+              {running ? "⏸ PAUSE" : elapsed===0 ? "▶ START" : "▶ RESUME"}
+            </button>
+            <button onClick={() => { setElapsed(0); setIntSec(0); setRunning(false); setIntMode("work"); }} style={S.resetBtn}>↺</button>
+          </>) : (
+            <button onClick={onDone} style={{ ...S.playBtn, background:"#4ADE80", color:"#0d0f0d", borderColor:"#4ADE80", width:"100%" }}>
+              ✓ LOG COMPLETE
             </button>
           )}
         </div>
       </div>
 
-      {/* Workout reference */}
+      {/* Reference */}
       <div style={S.timerRef}>
-        <div style={{ fontSize:9, color:"#333", letterSpacing:3, marginBottom:10 }}>WORKOUT REFERENCE</div>
-        {metcon.work.map((w, i) => (
-          <div key={i} style={S.timerMove}>
-            <div style={{ ...S.moveDot, background: color, flexShrink:0 }} />
+        <div style={{ fontSize:9, color:"#4a4f4a", letterSpacing:3, marginBottom:10 }}>MISSION BRIEF</div>
+        {workout.blocks.map((bl, i) => (
+          <div key={i} style={S.refBlock}>
+            <div style={{ ...S.blockDot, background: tier.color, flexShrink:0 }} />
             <div>
-              <div style={{ fontSize:13, color:"#ccc", fontWeight:600 }}>{w.move}</div>
-              <div style={{ fontSize:11, color:"#555" }}>{w.detail}</div>
+              <div style={{ fontSize:13, color:"#d8ddd8", fontWeight:600 }}>{bl.move}</div>
+              <div style={{ fontSize:11, color:"#6b706b" }}>{bl.detail}</div>
             </div>
           </div>
         ))}
-        <div style={{ ...S.rxBox, borderColor: color+"22", marginTop:12 }}>
-          <div style={{ ...S.rxLabel, color }}>RX</div>
-          <div style={S.rxText}>{metcon.rx}</div>
+        <div style={{ ...S.rxBox, borderColor: tier.color+"22", marginTop:12 }}>
+          <div style={{ ...S.rxLabel, color: tier.color }}>RX</div>
+          <div style={S.rxText}>{workout.rx}</div>
         </div>
       </div>
     </div>
   );
 }
 
-// ─── HISTORY VIEW ─────────────────────────────────────────────────────────────
-function HistoryView({ completed, skipped, onBack }) {
-  const totalDone = Object.keys(completed).length;
-  const totalSkipped = Object.keys(skipped).length;
+// ── TIERS VIEW (the pyramid) ──────────────────────────────────────────────────
+function TiersView({ progress, onBack }) {
+  return (
+    <div style={S.app}>
+      <div style={{ ...S.woHeader, borderBottomColor:"#FBBF24" }}>
+        <button onClick={onBack} style={S.backBtn}>← Back</button>
+        <div style={{ flex:1, textAlign:"center" }}>
+          <div style={{ fontSize:9, letterSpacing:3, color:"#FBBF24", fontWeight:700 }}>THE PYRAMID</div>
+          <div style={{ fontSize:16, fontWeight:700, color:"#fff" }}>Progression Path</div>
+        </div>
+        <div style={{ width:56 }} />
+      </div>
+
+      <div style={{ padding:"16px 14px 40px" }}>
+        {[...TIERS].reverse().map(t => {
+          const isCurrent = t.id === progress.tier;
+          const isPast = t.id < progress.tier;
+          const isLocked = t.id > progress.tier;
+          const width = 55 + t.id * 7; // pyramid visual — wider at base
+          return (
+            <div key={t.id} style={{ display:"flex", justifyContent:"center", marginBottom:10 }}>
+              <div style={{
+                width: `${width}%`,
+                background: isCurrent ? `linear-gradient(135deg, ${t.color}28, ${t.color}10)` : isPast ? "#12151230" : "#101210",
+                border: `2px solid ${isCurrent ? t.color : isPast ? t.color+"55" : "#1e231e"}`,
+                borderRadius:14, padding:"14px 16px", position:"relative",
+                opacity: isLocked ? 0.5 : 1,
+              }}>
+                <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center" }}>
+                  <div>
+                    <div style={{ fontSize:9, letterSpacing:2, color: isLocked ? "#4a4f4a" : t.color, fontWeight:700 }}>
+                      TIER {t.id} {isPast ? "· CLEARED ✓" : isCurrent ? "· ACTIVE" : "· LOCKED 🔒"}
+                    </div>
+                    <div style={{ fontSize:17, fontWeight:800, color: isLocked ? "#5a5f5a" : "#fff", marginTop:2 }}>{t.name}</div>
+                    <div style={{ fontSize:11, color: isLocked ? "#4a4f4a" : "#8a8f8a", marginTop:3, lineHeight:1.4 }}>{t.desc}</div>
+                  </div>
+                  <div style={{ fontSize:22, fontWeight:800, color: isLocked ? "#3a3f3a" : t.color, marginLeft:10 }}>{t.id}</div>
+                </div>
+                {isCurrent && (
+                  <div style={{ marginTop:10, paddingTop:10, borderTop:`1px solid ${t.color}33` }}>
+                    <div style={{ fontSize:10, color:"#8a8f8a" }}>
+                      {progress.sessionsInTier} / {t.sessionsToAdvance} sessions to advance
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+        <div style={{ textAlign:"center", fontSize:10, color:"#4a4f4a", letterSpacing:2, marginTop:8 }}>
+          ▲ CLIMB THE PYRAMID ▲
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── LOG VIEW ──────────────────────────────────────────────────────────────────
+function LogView({ completed, skipped, onBack }) {
+  const total = Object.keys(completed).length;
   const streak = (() => {
-    let s = 0;
-    const d = new Date();
+    let s = 0; const d = new Date();
     for (let i = 0; i < 365; i++) {
-      const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
-      if (completed[key]) s++;
-      else if (key === todayKey()) { d.setDate(d.getDate()-1); continue; }
+      const k = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+      if (completed[k]) s++;
+      else if (k === todayKey()) { d.setDate(d.getDate()-1); continue; }
       else break;
       d.setDate(d.getDate()-1);
     }
     return s;
   })();
 
-  const last14 = Array.from({ length: 14 }, (_, i) => {
-    const d = new Date();
-    d.setDate(d.getDate() - (13 - i));
-    const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
-    const done = !!completed[key];
-    const skip = !!skipped[key];
-    const isToday = key === todayKey();
-    return { key, done, skip, isToday, day: d.getDate(), label: d.toLocaleDateString("en-US",{weekday:"short"}).slice(0,1) };
+  const byTier = {};
+  Object.values(completed).forEach(c => { byTier[c.tier] = (byTier[c.tier]||0)+1; });
+
+  const last21 = Array.from({ length: 21 }, (_, i) => {
+    const d = new Date(); d.setDate(d.getDate() - (20 - i));
+    const k = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+    return { k, done: !!completed[k], skip: !!skipped[k], isToday: k === todayKey() };
   });
 
   return (
     <div style={S.app}>
-      <div style={{ ...S.workoutHeader, borderBottomColor:"#FFD93D" }}>
+      <div style={{ ...S.woHeader, borderBottomColor:"#38BDF8" }}>
         <button onClick={onBack} style={S.backBtn}>← Back</button>
         <div style={{ flex:1, textAlign:"center" }}>
-          <div style={{ fontSize:9, letterSpacing:3, color:"#FFD93D", fontWeight:700 }}>WORKOUT LOG</div>
-          <div style={{ fontSize:16, fontWeight:700, color:"#fff" }}>Your History</div>
+          <div style={{ fontSize:9, letterSpacing:3, color:"#38BDF8", fontWeight:700 }}>SERVICE RECORD</div>
+          <div style={{ fontSize:16, fontWeight:700, color:"#fff" }}>Mission Log</div>
         </div>
-        <div style={{ width:50 }} />
+        <div style={{ width:56 }} />
       </div>
 
-      {/* Stats */}
-      <div style={{ display:"grid", gridTemplateColumns:"repeat(3,1fr)", gap:8, padding:"16px 12px 8px" }}>
-        {[
-          { label:"Streak", val:`${streak}🔥`, color:"#FF6B6B" },
-          { label:"Completed", val:totalDone, color:"#00E5A0" },
-          { label:"Skipped", val:totalSkipped, color:"#555" },
-        ].map(({ label, val, color }) => (
-          <div key={label} style={{ background:"#0f0f12", border:"1px solid #1e1e24", borderRadius:12, padding:"14px 8px", textAlign:"center" }}>
-            <div style={{ fontSize:22, fontWeight:700, color }}>{val}</div>
-            <div style={{ fontSize:9, color:"#444", letterSpacing:1, marginTop:3 }}>{label}</div>
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(2,1fr)", gap:10, padding:"16px 14px 8px" }}>
+        {[{ label:"Missions Complete", val:total, color:"#4ADE80" },{ label:"Current Streak", val:`${streak}🔥`, color:"#FB923C" }].map(({label,val,color}) => (
+          <div key={label} style={{ background:"#101210", border:"1px solid #1e231e", borderRadius:14, padding:"18px 12px", textAlign:"center" }}>
+            <div style={{ fontSize:28, fontWeight:800, color }}>{val}</div>
+            <div style={{ fontSize:9, color:"#6b706b", letterSpacing:1, marginTop:3 }}>{label}</div>
           </div>
         ))}
       </div>
 
-      {/* 14-day grid */}
-      <div style={{ padding:"8px 16px 0", fontSize:9, color:"#333", letterSpacing:2 }}>LAST 14 DAYS</div>
-      <div style={{ display:"grid", gridTemplateColumns:"repeat(7,1fr)", gap:6, padding:"8px 12px 16px" }}>
-        {last14.map((d, i) => (
-          <div key={d.key} style={{ textAlign:"center" }}>
-            <div style={{ width:"100%", aspectRatio:1, borderRadius:8,
-              background: d.done ? "#00E5A0" : d.skip ? "#1a1a1f" : "#0f0f12",
-              border:`2px solid ${d.done ? "#00E5A0" : d.isToday ? "#FFD93D66" : "#1a1a1f"}`,
-              display:"flex", alignItems:"center", justifyContent:"center",
-              fontSize:14, color: d.done ? "#000" : "#333", fontWeight:700,
-            }}>
-              {d.done ? "✓" : d.skip ? "—" : d.day}
-            </div>
-            <div style={{ fontSize:8, color: d.isToday ? "#FFD93D" : "#2a2a2f", marginTop:3 }}>{d.label}</div>
+      <div style={{ padding:"8px 16px 4px", fontSize:9, color:"#4a4f4a", letterSpacing:2 }}>LAST 21 DAYS</div>
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(7,1fr)", gap:6, padding:"8px 14px 16px" }}>
+        {last21.map(d => (
+          <div key={d.k} style={{ aspectRatio:1, borderRadius:8,
+            background: d.done ? "#4ADE80" : d.skip ? "#1a1f1a" : "#101210",
+            border:`2px solid ${d.done ? "#4ADE80" : d.isToday ? "#38BDF866" : "#1a1f1a"}`,
+            display:"flex", alignItems:"center", justifyContent:"center", fontSize:13, color: d.done ? "#0d0f0d" : "#3a3f3a", fontWeight:800 }}>
+            {d.done ? "✓" : d.skip ? "—" : ""}
           </div>
         ))}
       </div>
 
-      {/* Recent sessions */}
-      <div style={{ padding:"0 16px 8px", fontSize:9, color:"#333", letterSpacing:2 }}>RECENT SESSIONS</div>
-      <div style={{ padding:"0 12px 40px", display:"flex", flexDirection:"column", gap:6 }}>
-        {Object.entries(completed).sort((a,b) => b[1].ts - a[1].ts).slice(0, 10).map(([date, data]) => {
-          const mc = METCONS.find(m => m.id === data.metcon) || METCONS[0];
-          const c = TYPE_COLORS[mc.type] || "#00E5A0";
-          return (
-            <div key={date} style={{ background:"#0f0f12", border:`1px solid ${c}22`, borderLeft:`3px solid ${c}`, borderRadius:"0 10px 10px 0", padding:"10px 14px", display:"flex", alignItems:"center", gap:12 }}>
-              <div>
-                <div style={{ fontSize:9, color: c, letterSpacing:2, fontWeight:700 }}>{mc.type}</div>
-                <div style={{ fontSize:14, color:"#ddd", fontWeight:600 }}>{mc.name}</div>
-                <div style={{ fontSize:10, color:"#444", marginTop:2 }}>{new Date(date.replace(/-/g,'/')).toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"})}</div>
-              </div>
-              <div style={{ marginLeft:"auto", fontSize:11, color:"#555" }}>{mc.duration} min</div>
-            </div>
-          );
-        })}
+      <div style={{ padding:"8px 16px 4px", fontSize:9, color:"#4a4f4a", letterSpacing:2 }}>MISSIONS BY TIER</div>
+      <div style={{ padding:"8px 14px 16px", display:"flex", flexDirection:"column", gap:6 }}>
+        {TIERS.map(t => (
+          <div key={t.id} style={{ display:"flex", alignItems:"center", gap:12, background:"#101210", border:`1px solid ${t.color}22`, borderLeft:`3px solid ${t.color}`, borderRadius:"0 10px 10px 0", padding:"10px 14px" }}>
+            <div style={{ fontSize:11, color: t.color, fontWeight:700, width:44 }}>T{t.id}</div>
+            <div style={{ flex:1, fontSize:13, color:"#c8cdc8" }}>{t.name}</div>
+            <div style={{ fontSize:16, fontWeight:800, color: t.color }}>{byTier[t.id] || 0}</div>
+          </div>
+        ))}
       </div>
     </div>
   );
 }
 
-// ─── STYLES ───────────────────────────────────────────────────────────────────
+// ── STYLES ──────────────────────────────────────────────────────────────────────
 const S = {
-  app: { background:"#080809", minHeight:"100vh", color:"#e8e8e8", fontFamily:"'DM Mono','Fira Code','Courier New',monospace", maxWidth:520, margin:"0 auto", paddingBottom:60 },
-  header: { padding:"18px 16px 14px", borderBottom:"1px solid #111" },
+  app: { background:"#0d0f0d", minHeight:"100vh", color:"#e8ede8", fontFamily:"'Inter',-apple-system,sans-serif", maxWidth:520, margin:"0 auto", paddingBottom:60 },
+  header: { padding:"20px 16px 14px", borderBottom:"1px solid #161916" },
   headerRow: { display:"flex", justifyContent:"space-between", alignItems:"center" },
-  logo: { fontSize:26, fontWeight:700, letterSpacing:4, color:"#fff" },
-  sub: { fontSize:10, color:"#2a2a2f", letterSpacing:2, marginTop:2 },
-  histBtn: { background:"#0f0f12", border:"1px solid #1e1e24", color:"#555", padding:"8px 12px", borderRadius:8, cursor:"pointer", fontSize:13, fontFamily:"inherit" },
-  dayBadge: { padding:"12px 16px 8px", display:"flex", alignItems:"baseline", gap:12 },
-  dayNum: { fontSize:11, fontWeight:700, letterSpacing:3 },
-  dateStr: { fontSize:13, color:"#333" },
-  mainCard: { margin:"0 12px 16px", border:"1px solid", borderRadius:14, padding:"18px 16px" },
-  cardTop: { display:"flex", alignItems:"center", gap:8, marginBottom:14, flexWrap:"wrap" },
-  typeBadge: { border:"1px solid", borderRadius:20, padding:"4px 12px", fontSize:11, fontWeight:700, letterSpacing:1 },
-  duration: { fontSize:11, color:"#555", letterSpacing:1 },
-  equipRow: { display:"flex", gap:5, flexWrap:"wrap" },
-  equipTag: { background:"#111", border:"1px solid #1e1e24", borderRadius:4, padding:"2px 8px", fontSize:10, color:"#444" },
-  metconName: { fontSize:22, fontWeight:700, marginBottom:6, lineHeight:1.2 },
-  metconDesc: { fontSize:12, color:"#555", marginBottom:14, lineHeight:1.6 },
-  movementList: { display:"flex", flexDirection:"column", gap:10, marginBottom:14 },
-  movement: { display:"flex", gap:10, alignItems:"flex-start" },
-  moveDot: { width:6, height:6, borderRadius:"50%", marginTop:6, flexShrink:0 },
-  moveName: { fontSize:13, fontWeight:700, color:"#ddd", marginBottom:2 },
-  moveDetail: { fontSize:12, color:"#666" },
-  moveRest: { fontSize:11, color:"#444", fontStyle:"italic" },
-  rxBox: { background:"#0a0a0b", border:"1px solid", borderRadius:8, padding:"10px 12px" },
-  rxLabel: { fontSize:9, letterSpacing:3, fontWeight:700, marginBottom:4 },
-  rxText: { fontSize:11, color:"#555", lineHeight:1.7 },
+  logo: { fontSize:24, fontWeight:800, letterSpacing:1, color:"#fff", fontFamily:"'Oswald',sans-serif" },
+  sub: { fontSize:10, color:"#4a4f4a", letterSpacing:1, marginTop:2 },
+  iconBtn: { background:"#101210", border:"1px solid #1e231e", color:"#8a8f8a", width:38, height:38, borderRadius:8, cursor:"pointer", fontSize:15, fontFamily:"inherit" },
+  tierBanner: { margin:"14px 14px 8px", padding:"16px", border:"2px solid", borderRadius:14 },
+  tierLevel: { fontSize:10, letterSpacing:2, fontWeight:700, marginBottom:4 },
+  tierName: { fontSize:24, fontWeight:800, color:"#fff", fontFamily:"'Oswald',sans-serif", letterSpacing:1 },
+  tierDesc: { fontSize:12, color:"#8a8f8a", marginTop:4, lineHeight:1.5, maxWidth:"90%" },
+  tierChip: { border:"1.5px solid", borderRadius:8, padding:"4px 10px", fontSize:10, fontWeight:700, whiteSpace:"nowrap" },
+  progTrack: { height:6, background:"#1a1f1a", borderRadius:3, overflow:"hidden" },
+  loadGuide: { margin:"0 14px 12px", padding:"10px 14px", background:"#101210", borderRadius:10, border:"1px solid #1a1f1a" },
+  woCard: { margin:"0 12px 14px", border:"1px solid", borderRadius:16, padding:"18px 16px", background:"#101210" },
+  woTop: { display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:12 },
+  typeTag: { border:"1px solid", borderRadius:8, padding:"5px 12px", fontSize:12, fontWeight:700, letterSpacing:1 },
+  woDur: { fontSize:12, color:"#6b706b", fontWeight:600, letterSpacing:1 },
+  woName: { fontSize:26, fontWeight:800, marginBottom:6, fontFamily:"'Oswald',sans-serif", letterSpacing:1, lineHeight:1.1 },
+  woBrief: { fontSize:13, color:"#a8ada8", marginBottom:14, lineHeight:1.5, fontStyle:"italic" },
+  gearRow: { display:"flex", gap:6, flexWrap:"wrap", marginBottom:16 },
+  gearTag: { background:"#161916", border:"1px solid #232823", borderRadius:6, padding:"4px 10px", fontSize:10, color:"#8a8f8a", fontWeight:500 },
+  blockList: { display:"flex", flexDirection:"column", gap:11, marginBottom:16 },
+  block: { display:"flex", gap:11, alignItems:"flex-start" },
+  blockDot: { width:7, height:7, borderRadius:2, marginTop:5, flexShrink:0, transform:"rotate(45deg)" },
+  blockMove: { fontSize:14, fontWeight:700, color:"#e8ede8", marginBottom:2 },
+  blockDetail: { fontSize:12, color:"#7a7f7a" },
+  rxBox: { background:"#0a0c0a", border:"1px solid", borderRadius:10, padding:"11px 13px" },
+  rxLabel: { fontSize:9, letterSpacing:2, fontWeight:700, marginBottom:5 },
+  rxText: { fontSize:12, color:"#8a8f8a", lineHeight:1.6 },
   actionRow: { padding:"0 12px 16px", display:"flex", gap:10 },
-  goBtn: { flex:3, border:"none", color:"#000", fontWeight:700, padding:"16px", borderRadius:12, cursor:"pointer", fontSize:16, fontFamily:"inherit" },
-  skipBtn: { flex:1, background:"#0f0f12", border:"1px solid #1e1e24", color:"#444", padding:"16px 10px", borderRadius:12, cursor:"pointer", fontSize:12, fontFamily:"inherit" },
-  doneCard: { margin:"0 12px 16px", border:"1px solid", borderRadius:12, padding:"20px", textAlign:"center" },
-  doneCheck: { fontSize:40, marginBottom:4 },
-  doneText: { fontSize:16, fontWeight:700, color:"#fff" },
-  doneTime: { fontSize:11, color:"#444", marginTop:4 },
-  skippedCard: { margin:"0 12px 16px", background:"#0f0f12", border:"1px solid #1e1e24", borderRadius:12, padding:"16px", textAlign:"center" },
-  skippedText: { fontSize:13, color:"#444", marginBottom:10 },
-  undoBtn: { background:"none", border:"1px solid #333", color:"#666", padding:"8px 16px", borderRadius:8, cursor:"pointer", fontSize:12, fontFamily:"inherit" },
-  streakSection: { padding:"0 16px 16px" },
-  streakRow: { display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:10 },
-  streakLabel: { fontSize:9, color:"#2a2a2f", letterSpacing:3 },
-  streakDots: { display:"flex", justifyContent:"space-between" },
-  upcomingSection: { padding:"0 16px 16px" },
-  upcomingTitle: { fontSize:9, color:"#2a2a2f", letterSpacing:3, marginBottom:10 },
-  upcomingRow: { display:"flex", alignItems:"center", gap:8, padding:"10px 0", borderTop:"1px solid #0f0f12" },
-  upcomingDay: { fontSize:11, fontWeight:700, width:28, letterSpacing:1 },
-  upcomingType: { fontSize:9, padding:"3px 8px", borderRadius:10, letterSpacing:1, fontWeight:700, whiteSpace:"nowrap" },
-  upcomingName: { flex:1, fontSize:13, color:"#888" },
-  upcomingDur: { fontSize:11, color:"#333" },
-  workoutHeader: { display:"flex", alignItems:"center", gap:12, padding:"14px 14px", borderBottom:"1px solid", position:"sticky", top:0, background:"#080809", zIndex:10 },
-  backBtn: { background:"none", border:"none", color:"#555", cursor:"pointer", fontSize:14, padding:"6px 0", fontFamily:"inherit" },
-  timerSection: { padding:"24px 20px", display:"flex", flexDirection:"column", alignItems:"center", gap:20 },
-  intervalBadge: { border:"1px solid", borderRadius:14, padding:"14px 24px", textAlign:"center", minWidth:160 },
-  intervalMode: { fontSize:10, letterSpacing:3, fontWeight:700, marginBottom:4 },
-  timerControls: { display:"flex", gap:10, width:"100%", maxWidth:300 },
-  playBtn: { flex:3, border:"2px solid", fontWeight:700, padding:"14px", borderRadius:12, cursor:"pointer", fontSize:15, fontFamily:"inherit" },
-  resetBtn: { flex:1, background:"#0f0f12", border:"1px solid #1e1e24", color:"#555", padding:"14px", borderRadius:12, cursor:"pointer", fontSize:14, fontFamily:"inherit" },
-  timerRef: { padding:"0 16px 40px", borderTop:"1px solid #0f0f12" },
-  timerMove: { display:"flex", gap:10, alignItems:"flex-start", marginBottom:10 },
+  goBtn: { flex:3, border:"none", color:"#0d0f0d", fontWeight:800, padding:"17px", borderRadius:12, cursor:"pointer", fontSize:16, fontFamily:"'Oswald',sans-serif", letterSpacing:2 },
+  skipBtn: { flex:1, background:"#101210", border:"1px solid #1e231e", color:"#5a5f5a", padding:"17px 10px", borderRadius:12, cursor:"pointer", fontSize:13, fontFamily:"inherit" },
+  doneCard: { margin:"0 12px 16px", border:"1px solid", borderRadius:14, padding:"24px", textAlign:"center", background:"#101210" },
+  doneText: { fontSize:18, fontWeight:800, color:"#fff", fontFamily:"'Oswald',sans-serif", letterSpacing:1, marginTop:4 },
+  doneSub: { fontSize:11, color:"#6b706b", marginTop:5 },
+  skipCard: { margin:"0 12px 16px", background:"#101210", border:"1px solid #1e231e", borderRadius:14, padding:"18px", textAlign:"center" },
+  undoBtn: { marginTop:10, background:"none", border:"1px solid #2a2f2a", color:"#8a8f8a", padding:"8px 18px", borderRadius:8, cursor:"pointer", fontSize:12, fontFamily:"inherit" },
+  nextSection: { padding:"0 16px 20px" },
+  nextTitle: { fontSize:9, color:"#4a4f4a", letterSpacing:2, marginBottom:10 },
+  nextRow: { display:"flex", alignItems:"center", gap:10, padding:"11px 0", borderTop:"1px solid #161916" },
+  nextType: { fontSize:9, padding:"3px 9px", borderRadius:6, letterSpacing:1, fontWeight:700, whiteSpace:"nowrap" },
+  nextName: { flex:1, fontSize:14, color:"#a8ada8", fontWeight:500 },
+  nextDur: { fontSize:11, color:"#4a4f4a" },
+  woHeader: { display:"flex", alignItems:"center", gap:10, paddingTop:"calc(env(safe-area-inset-top,0px) + 14px)", paddingBottom:14, paddingLeft:14, paddingRight:14, borderBottom:"2px solid", position:"sticky", top:0, background:"#0d0f0d", zIndex:10 },
+  backBtn: { background:"#101210", border:"1px solid #1e231e", color:"#8a8f8a", cursor:"pointer", fontSize:13, padding:"8px 14px", borderRadius:8, fontFamily:"inherit", fontWeight:600, whiteSpace:"nowrap" },
+  timerWrap: { padding:"28px 20px", display:"flex", flexDirection:"column", alignItems:"center", gap:22 },
+  intBadge: { border:"1px solid", borderRadius:14, padding:"14px 26px", textAlign:"center", minWidth:150 },
+  timerCtrls: { display:"flex", gap:10, width:"100%", maxWidth:320 },
+  playBtn: { flex:3, border:"2px solid", fontWeight:800, padding:"16px", borderRadius:12, cursor:"pointer", fontSize:15, fontFamily:"'Oswald',sans-serif", letterSpacing:2 },
+  resetBtn: { flex:1, background:"#101210", border:"1px solid #1e231e", color:"#8a8f8a", padding:"16px", borderRadius:12, cursor:"pointer", fontSize:18, fontFamily:"inherit" },
+  timerRef: { padding:"0 16px 40px" },
+  refBlock: { display:"flex", gap:11, alignItems:"flex-start", marginBottom:11 },
 };
